@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tragwerk-Baukasten</title>
+<meta name="claude:search" content="Ein Editor für ebene Tragwerke auf Rasterpapier: Stäbe, Pendelstäbe, Gelenke, Festlager, Loslager, Einspannungen, Einzellasten, Momente, Strecken- und Dreieckslasten per Klick zusammensetzen. Berechnet Auflagerkräfte, statische Bestimmtheit und Schnittgrößen (Normalkraft N, Querkraft Q, Biegemoment M) und zeichnet sie als Zustandslinien. Weißes Raster wie Millimeterpapier, Lasten rot, Auflagerkräfte blau. Ähnlich einem Stabwerksprogramm für Baustatik und Technische Mechanik.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--pan:light-dark(#f4f5f7,#141920);--ink:light-dark(#111417,#e8ecf0);--mut:light-dark(#5b646e,#9aa4ae);--ln:light-dark(#dde2e6,#28303a);--g1:light-dark(#eef1f4,#161c23);--g2:light-dark(#d3d9df,#252d37);--red:light-dark(#e6261f,#ff5d52);--blue:light-dark(#0a5cff,#5c94ff);--green:light-dark(#00a05a,#33d08a);--amber:light-dark(#c98200,#ffc23a);--vio:light-dark(#6a3fd2,#a88bff);--sel:light-dark(#0a5cff,#5c94ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--ln)}
+h1{margin:0 auto 0 0;font-size:22px;font-weight:800;line-height:1.05;display:flex;align-items:center;gap:10px}
+h1 svg{width:40px;height:28px;flex:none}
+.btn,header select{min-height:44px;padding:0 14px;border:1px solid var(--ln);background:var(--bg);border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn:hover{border-color:var(--mut)}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:auto minmax(0,1fr) 340px;min-height:0}
+#tools{overflow-y:auto;border-right:1px solid var(--ln);padding:6px 8px 12px;display:flex;flex-direction:column;gap:1px;background:var(--pan);width:178px}
+.tg{font-size:13px;color:var(--mut);margin:10px 10px 2px;font-weight:600}
+.tool{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:6px 10px;border:0;border-radius:10px;background:transparent;font-weight:500;font-size:14px;cursor:pointer;text-align:left}
+.tool:hover{background:var(--g1)}
+.tool[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tool svg{width:28px;height:28px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool .r{stroke:var(--red)}.tool .rf{fill:var(--red);stroke:none}.tool .f{fill:currentColor;stroke:none}
+.tool kbd{margin-left:auto;font:500 13px Figtree,sans-serif;opacity:.5}
+#stage{position:relative;min-height:0;overflow:hidden;background:var(--bg)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#cv.sel{cursor:default}#cv.pan{cursor:grabbing}
+aside{border-left:1px solid var(--ln);overflow-y:auto;background:var(--pan);display:flex;flex-direction:column}
+.views{position:absolute;top:12px;left:12px;display:flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:3px;gap:2px;box-shadow:0 2px 10px rgb(0 0 0/.06)}
+.views button{min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sw.N{background:var(--green)}.sw.Q{background:var(--amber)}.sw.M{background:var(--vio)}.sw.A{background:var(--blue)}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}
+.zoom button{min-width:44px;min-height:44px;border:1px solid var(--ln);background:var(--bg);border-radius:10px;font-weight:700;font-size:16px;cursor:pointer;padding:0 10px}
+.stat{position:absolute;left:12px;bottom:12px;right:170px;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;pointer-events:none}
+.stat b{color:var(--ink)}
+.pill{pointer-events:auto;border:1px solid var(--ln);background:var(--bg);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;color:var(--ink);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--blue)}
+.dot.u{background:var(--vio)}.dot.k{background:var(--red)}
+.msg{position:absolute;left:50%;top:70px;transform:translateX(-50%);max-width:min(440px,90%);background:var(--bg);border:1px solid var(--ln);border-left:4px solid var(--red);border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 4px 18px rgb(0 0 0/.08)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 11px;border-radius:9px;font-size:13px;line-height:1.4;white-space:nowrap;z-index:2}
+.toast{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:9px;font-size:14px;pointer-events:none;max-width:90%}
+[hidden]{display:none!important}
+.ptabs{display:flex;gap:4px;padding:10px 12px 0;position:sticky;top:0;background:var(--pan);z-index:1;border-bottom:1px solid var(--ln)}
+.ptabs button{flex:1;min-height:44px;border:0;background:none;font-weight:700;font-size:14px;cursor:pointer;border-bottom:3px solid transparent;color:var(--mut)}
+.ptabs button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+#pbody{padding:6px 16px 24px}
+#pbody h2{font-size:22px;line-height:1.1;margin:14px 0 4px;font-weight:800}
+#pbody h3{font-size:15px;margin:20px 0 6px;font-weight:700}
+.mutd,.note{color:var(--mut);font-size:13px;margin:4px 0}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr) 46px;align-items:center;gap:8px;margin:8px 0}
+.row label{font-size:14px;font-weight:600}
+.row span{font-size:13px;color:var(--mut)}
+#pbody input:not([type=checkbox]):not([type=range]),#pbody select,textarea{height:44px;font-size:16px;padding:0 10px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);width:100%}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px;font-size:14px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sb{min-height:40px;padding:0 12px;border:1px solid var(--ln);background:var(--bg);border-radius:9px;font-weight:600;font-size:14px;cursor:pointer}
+.sb:hover{border-color:var(--mut)}
+.sb.danger{color:var(--red)}
+.list{display:flex;flex-direction:column;gap:4px}
+.list button{text-align:left}
+input[type=range]{width:100%;accent-color:var(--ink);height:32px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.big div{background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:8px 10px}
+.big b{display:block;font-size:20px;font-weight:800;line-height:1.1}
+.big small{font-size:13px;color:var(--mut)}
+.verd{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;margin:12px 0}
+.verd strong{font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;line-height:1.15}
+.verd p{margin:6px 0 0;font-size:13px;color:var(--mut)}
+.verd code{font:600 13px Figtree,sans-serif;color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--bg);border-radius:10px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;color:var(--mut)}
+tr.sep td{border-top:2px solid var(--ln)}
+.ok{color:var(--green);font-weight:700}
+.warn{border-left:4px solid var(--amber);padding:6px 10px;background:var(--bg);border-radius:8px;font-size:13px;margin:8px 0}
+.help{padding-left:18px;font-size:14px;margin:6px 0}.help li{margin:4px 0}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.4);display:grid;place-items:center;z-index:10;padding:16px}
+.dlg .box{background:var(--bg);border-radius:14px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto}
+.dlg h2{margin:0 0 6px;font-size:22px}
+.dlg textarea{height:220px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+/* SVG */
+#cv *{pointer-events:none}
+#cv .hit{pointer-events:stroke;stroke:transparent;fill:none;stroke-width:16;cursor:pointer}
+#cv .hitf{pointer-events:all;fill:transparent;stroke:none;cursor:pointer}
+.g1{stroke:var(--g1);stroke-width:2;fill:none}.g2{stroke:var(--g2);stroke-width:2;fill:none}
+.ax{stroke:var(--g2);stroke-width:1.5}
+.mem{stroke:var(--ink);stroke-width:3.4;stroke-linecap:round}
+.mem.pen{stroke-width:2.2}
+.selm{stroke:var(--sel);stroke-width:12;stroke-linecap:round;opacity:.25}
+.fib{stroke:var(--ink);stroke-width:1.1;stroke-dasharray:5 4;opacity:.7;fill:none}
+.sy{stroke:var(--ink);stroke-width:1.7;fill:none;stroke-linecap:round}
+.sy.w3{stroke-width:3.4}
+.sf{fill:var(--bg);stroke:var(--ink);stroke-width:1.7;stroke-linejoin:round}
+.hs{stroke:var(--ink);stroke-width:1.1}
+.hg{fill:var(--bg);stroke:var(--ink);stroke-width:1.9}
+.nd{fill:var(--ink)}
+.on .sy,.on .sf,.on .hs,.on.hg{stroke:var(--sel)}
+.ring{fill:none;stroke:var(--sel);stroke-width:2.5}
+.ldl{stroke:var(--red);stroke-width:1.8;fill:none}.ldh{fill:var(--red)}
+.lband{fill:var(--red);fill-opacity:.07;stroke:var(--red);stroke-width:1.5}
+.on .ldl,.on .lband{stroke:var(--sel)}.on .ldh{fill:var(--sel)}.on .lband{fill:var(--sel)}.on .t.r{fill:var(--sel)}
+.rxl{stroke:var(--blue);stroke-width:2.4;fill:none}.rxh{fill:var(--blue)}
+.faint{opacity:.35}
+.dN{fill:var(--green);fill-opacity:.12;stroke:var(--green);stroke-width:2}.hN{stroke:var(--green);stroke-width:.9;opacity:.5}
+.dQ{fill:var(--amber);fill-opacity:.14;stroke:var(--amber);stroke-width:2}.hQ{stroke:var(--amber);stroke-width:.9;opacity:.5}
+.dM{fill:var(--vio);fill-opacity:.12;stroke:var(--vio);stroke-width:2}.hM{stroke:var(--vio);stroke-width:.9;opacity:.5}
+#cv text{font-family:Figtree,system-ui,sans-serif}
+.t{font-size:13px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.t.r{fill:var(--red)}.t.b{fill:var(--blue)}.t.N{fill:var(--green)}.t.Q{fill:var(--amber)}.t.M{fill:var(--vio)}.t.m{fill:var(--mut);font-weight:600}.t.s{fill:var(--sel)}
+.t.nm{font-size:16px;font-weight:800}
+.sub{font-size:11px}
+.dl{stroke:var(--mut);stroke-width:1;fill:none}
+.pv{stroke:var(--sel);stroke-width:2.5;stroke-dasharray:7 5;fill:none}
+.pvb{fill:var(--sel);fill-opacity:.1;stroke:var(--sel);stroke-width:1.5}
+.snap{fill:none;stroke:var(--sel);stroke-width:2}
+.mk{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:3 3}
+.mkd{fill:var(--ink)}
+@media(max-width:900px){
+ html,body{height:auto}body{overflow:auto}
+ main{display:flex;flex-direction:column}
+ #tools{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--ln);width:auto;padding:6px 8px}
+ .tg,.tool kbd{display:none}
+ .tool{flex-direction:column;gap:2px;min-width:76px;width:auto;font-size:13px;padding:6px 4px;text-align:center;flex:none}
+ #stage{height:66vh;min-height:380px;flex:none}
+ aside{border-left:0;border-top:1px solid var(--ln)}
+ .lbl{display:none}
+ header{padding:8px 12px}h1{flex-basis:100%}header select{flex:1 1 120px}.btn{padding:0 12px}
+ h1{font-size:19px}
+ .stat{right:16px;bottom:64px}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+ <h1><svg viewBox="0 0 40 28" aria-hidden="true"><path d="M3 9h34" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M8 9l-5 8h10zM32 9l-5 8h10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M31 21h12" stroke="currentColor" stroke-width="1.7"/><path d="M20 0v5" stroke="#e6261f" stroke-width="2"/><path d="M17 3.5l3 4.5 3-4.5z" fill="#e6261f"/></svg>Tragwerk-Baukasten</h1>
+ <select id="ex" aria-label="Beispiel laden"><option value="">Beispiel laden …</option></select>
+ <button class="btn" id="bUndo" title="Rückgängig (Strg+Z)"><svg viewBox="0 0 24 24"><path d="M9 6L4 11l5 5"/><path d="M4 11h10a6 6 0 0 1 0 12h-2"/></svg><span class="lbl">Rückgängig</span></button>
+ <button class="btn" id="bRedo" title="Wiederholen (Strg+Y)"><svg viewBox="0 0 24 24"><path d="M15 6l5 5-5 5"/><path d="M20 11H10a6 6 0 0 0 0 12h2"/></svg><span class="lbl">Wiederholen</span></button>
+ <button class="btn" id="bNew">Neu</button>
+ <button class="btn" id="bIO">Export<span class="lbl"> / Import</span></button>
+</header>
+<main>
+ <nav id="tools" aria-label="Werkzeuge"></nav>
+ <section id="stage">
+  <svg id="cv" role="img" aria-label="Zeichenfläche mit Raster"></svg>
+  <div class="views" role="group" aria-label="Ansicht">
+   <button data-mode="system">System</button>
+   <button data-mode="auflager"><i class="sw A"></i>Auflager</button>
+   <button data-mode="N"><i class="sw N"></i>N</button>
+   <button data-mode="Q"><i class="sw Q"></i>Q</button>
+   <button data-mode="M"><i class="sw M"></i>M</button>
+  </div>
+  <div class="zoom"><button id="zOut" aria-label="Verkleinern">−</button><button id="zIn" aria-label="Vergrößern">+</button><button id="zFit">Einpassen</button></div>
+  <div class="stat" id="stat"></div>
+  <div class="msg" id="msg" hidden></div>
+  <div class="tip" id="tip" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+ </section>
+ <aside>
+  <div class="ptabs"><button id="tabP">Eigenschaften</button><button id="tabR">Ergebnisse</button></div>
+  <div id="pbody"></div>
+ </aside>
+</main>
+<div class="dlg" id="dlg" hidden><div class="box" role="dialog" aria-labelledby="dlgh">
+ <h2 id="dlgh">Export / Import</h2>
+ <p class="note">Kopiere den Text, um dein System zu sichern oder weiterzugeben. Zum Laden einen gespeicherten Text einfügen und „Laden“ drücken.</p>
+ <textarea id="dta" aria-label="System als Text" spellcheck="false"></textarea>
+ <div class="bar"><button class="sb" id="dcp">Kopieren</button><button class="sb" id="dld">Laden</button><button class="sb" id="dcl">Schließen</button></div>
+ <p class="note" id="dms"></p>
+</div></div>
+<script src="solver.js"></script>
+<script>
+{
+
+// ================= UI =================
+const $=s=>document.querySelector(s);
+const svg=$('#cv'),stage=$('#stage'),tip=$('#tip'),pbody=$('#pbody');
+const PI=Math.PI,hyp=Math.hypot,r6=v=>Math.round(v*1e6)/1e6;
+const fmt=(v,d=2)=>{const p=10**d;let r=Math.round(v*p)/p;if(r===0)r=0;return r.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d})};
+const fmL=v=>{let r=Math.round(v*1000)/1000;if(r===0)r=0;return r.toLocaleString('de-DE',{maximumFractionDigits:3})};
+const num=s=>{const v=parseFloat(String(s).trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(v)?v:null};
+const KEY='tragwerk-baukasten-v1';
+const SUPN={fest:'Festlager',los:'Loslager',einsp:'Einspannung',pf:'Parallelführung'};
+const newModel=()=>({grid:1,EI:10000,dehnstarr:true,nodes:[],members:[],loads:[],nid:1});
+let S=newModel(),R={ok:false,react:new Map(),mem:new Map(),warn:[]};
+const V={scale:60,ox:0,oy:0,mode:'system',tool:'select',sel:null,tab:'props',ds:1,dim:true,fib:true,nums:false,vals:true};
+const DR={start:null,cur:null,fresh:false};
+let undoS=[],redoS=[],G=null,hov=null,cursor=null,space=false,fitted=false,toastT=0;
+const ptrs=new Map();
+
+// ---------- model ----------
+const uid=()=>S.nid++;
+const N=id=>S.nodes.find(n=>n.id===id);
+const Mb=id=>S.members.find(m=>m.id===id);
+const Ld=id=>S.loads.find(l=>l.id===id);
+const nodeAt=(x,y)=>S.nodes.find(n=>Math.abs(n.x-x)<1e-6&&Math.abs(n.y-y)<1e-6);
+function mkNode(x,y){let n=nodeAt(x,y);if(!n){n={id:uid(),x:r6(x),y:r6(y),hinge:false,sup:null};S.nodes.push(n)}return n}
+function mLen(m){const A=N(m.a),B=N(m.b);return hyp(B.x-A.x,B.y-A.y)}
+const mIdx=m=>S.members.indexOf(m)+1;
+function onMember(x,y){
+  for(const m of S.members){const A=N(m.a),B=N(m.b),dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy;if(!L2)continue;
+    const t=((x-A.x)*dx+(y-A.y)*dy)/L2;if(t<=1e-6||t>=1-1e-6)continue;
+    const px=A.x+t*dx-x,py=A.y+t*dy-y;if(px*px+py*py<1e-10)return{m,t}}
+  return null;
+}
+function nodeOn(x,y){const n=nodeAt(x,y);if(n)return n;const h=onMember(x,y);if(h)return split(h.m,h.t);return mkNode(x,y)}
+function split(m,t){
+  const A=N(m.a),B=N(m.b);
+  if(t<1e-6)return A;if(t>1-1e-6)return B;
+  const n=mkNode(A.x+(B.x-A.x)*t,A.y+(B.y-A.y)*t);
+  const m2={...m,id:uid(),a:n.id,relA:false};
+  m.b=n.id;m.relB=false;S.members.push(m2);
+  for(const l of S.loads.filter(l=>l.kind==='q'&&l.member===m.id)){
+    let {ta,tb,qa,qb}=l;if(tb<ta){[ta,tb]=[tb,ta];[qa,qb]=[qb,qa]}
+    const qt=qa+(qb-qa)*(t-ta)/((tb-ta)||1);
+    if(tb<=t+1e-9)Object.assign(l,{ta:r6(ta/t),tb:r6(tb/t),qa,qb});
+    else if(ta>=t-1e-9)Object.assign(l,{member:m2.id,ta:r6((ta-t)/(1-t)),tb:r6((tb-t)/(1-t)),qa,qb});
+    else{S.loads.push({...l,id:uid(),member:m2.id,ta:0,tb:r6((tb-t)/(1-t)),qa:r6(qt),qb});Object.assign(l,{ta:r6(ta/t),tb:1,qa,qb:r6(qt)})}
+  }
+  return n;
+}
+function addMember(p,q,type='beam'){
+  if(Math.abs(p.x-q.x)<1e-9&&Math.abs(p.y-q.y)<1e-9)return;
+  const A=nodeOn(p.x,p.y),B=nodeOn(q.x,q.y),dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy;
+  const mids=S.nodes.filter(n=>n!==A&&n!==B).map(n=>{const t=((n.x-A.x)*dx+(n.y-A.y)*dy)/L2,ex=A.x+t*dx-n.x,ey=A.y+t*dy-n.y;return{n,t,d:ex*ex+ey*ey}})
+    .filter(o=>o.t>1e-6&&o.t<1-1e-6&&o.d<1e-10).sort((a,b)=>a.t-b.t).map(o=>o.n);
+  const ch=[A,...mids,B];
+  for(let i=0;i<ch.length-1;i++){let a=ch[i],b=ch[i+1];
+    if(S.members.some(m=>(m.a===a.id&&m.b===b.id)||(m.a===b.id&&m.b===a.id)))continue;
+    if(b.x<a.x-1e-9||(Math.abs(b.x-a.x)<1e-9&&b.y<a.y))[a,b]=[b,a];
+    S.members.push({id:uid(),a:a.id,b:b.id,type,relA:false,relB:false,EI:S.EI,EA:2e6});
+  }
+}
+function delMember(id){S.members=S.members.filter(m=>m.id!==id);S.loads=S.loads.filter(l=>l.member!==id)}
+function delNode(id){for(const m of S.members.filter(m=>m.a===id||m.b===id))delMember(m.id);S.loads=S.loads.filter(l=>l.node!==id);S.nodes=S.nodes.filter(n=>n.id!==id)}
+function exists(s){return s.t==='n'?!!N(s.id):s.t==='m'?!!Mb(s.id):!!Ld(s.id)}
+function cleanup(){
+  const ids=new Set(S.nodes.map(n=>n.id));
+  S.members=S.members.filter(m=>ids.has(m.a)&&ids.has(m.b)&&m.a!==m.b);
+  const deg=new Set();for(const m of S.members){deg.add(m.a);deg.add(m.b)}
+  S.nodes=S.nodes.filter(n=>deg.has(n.id)||n.sup);
+  const ni=new Set(S.nodes.map(n=>n.id)),mi=new Set(S.members.map(m=>m.id));
+  S.loads=S.loads.filter(l=>l.kind==='q'?mi.has(l.member):ni.has(l.node));
+  if(V.sel&&!exists(V.sel))V.sel=null;
+}
+function merge(src,dst){
+  for(const m of S.members){if(m.a===src.id)m.a=dst.id;if(m.b===src.id)m.b=dst.id}
+  const seen=new Set();
+  for(const m of [...S.members]){if(m.a===m.b){delMember(m.id);continue}const k=[m.a,m.b].sort().join('-');if(seen.has(k))delMember(m.id);else seen.add(k)}
+  for(const l of S.loads)if(l.node===src.id)l.node=dst.id;
+  dst.sup=dst.sup||src.sup;dst.hinge=dst.hinge||src.hinge;
+  S.nodes=S.nodes.filter(n=>n!==src);
+}
+function flip(m){
+  [m.a,m.b]=[m.b,m.a];[m.relA,m.relB]=[m.relB,m.relA];
+  for(const l of S.loads)if(l.member===m.id){const ta=1-l.tb,tb=1-l.ta;[l.ta,l.tb,l.qa,l.qb]=[r6(ta),r6(tb),l.qb,l.qa];if(l.dir==='perp'){l.qa=-l.qa;l.qb=-l.qb}}
+}
+function addQ(P0,P1,q0,q1,dir){
+  const L=hyp(P1.x-P0.x,P1.y-P0.y);if(L<1e-9)return [];
+  const ux=(P1.x-P0.x)/L,uy=(P1.y-P0.y)/L,out=[];
+  for(const m of S.members){const A=N(m.a),B=N(m.b);
+    const da=(A.x-P0.x)*uy-(A.y-P0.y)*ux,db=(B.x-P0.x)*uy-(B.y-P0.y)*ux;
+    if(Math.abs(da)>1e-6||Math.abs(db)>1e-6)continue;
+    const pa=(A.x-P0.x)*ux+(A.y-P0.y)*uy,pb=(B.x-P0.x)*ux+(B.y-P0.y)*uy;
+    const lo=Math.max(Math.min(pa,pb),0),hi=Math.min(Math.max(pa,pb),L);if(hi-lo<1e-6)continue;
+    const qq=p=>q0+(q1-q0)*p/L,tt=p=>(p-pa)/(pb-pa);
+    let ta=tt(lo),tb=tt(hi),qa=qq(lo),qb=qq(hi);if(ta>tb){[ta,tb]=[tb,ta];[qa,qb]=[qb,qa]}
+    const l={id:uid(),kind:'q',member:m.id,ta:r6(ta),tb:r6(tb),qa:r6(qa),qb:r6(qb),dir:dir||(Math.abs(B.x-A.x)<1e-9?'horiz':'vert')};
+    S.loads.push(l);out.push(l);
+  }
+  return out;
+}
+function autoAng(n,T){
+  const ms=S.members.filter(m=>m.a===n.id||m.b===n.id);if(ms.length!==1)return 0;
+  const m=ms[0],o=N(m.a===n.id?m.b:m.a),dx=o.x-n.x,dy=o.y-n.y;
+  if(T==='einsp'||T==='pf'){const a=Math.atan2(-dy,-dx)*180/PI+90;return r6(((a%360)+360)%360)}
+  return dy<0&&Math.abs(dy)>Math.abs(dx)?180:0;
+}
+function names(){
+  const m=new Map(),sup=S.nodes.filter(n=>n.sup).sort((a,b)=>a.x-b.x||a.y-b.y);
+  sup.forEach((n,i)=>m.set(n.id,i<26?String.fromCharCode(65+i):'L'+(i+1)));
+  const hg=S.nodes.filter(n=>n.hinge&&!n.sup).sort((a,b)=>a.x-b.x||a.y-b.y);
+  hg.forEach((n,i)=>m.set(n.id,hg.length>1?'G'+(i+1):'G'));
+  return m;
+}
+
+// ---------- examples ----------
+const B={
+  m:(x1,y1,x2,y2,t='beam')=>addMember({x:x1,y:y1},{x:x2,y:y2},t),
+  s:(x,y,type,ang)=>{const n=nodeOn(x,y);n.sup={type,angle:ang??autoAng(n,type)}},
+  g:(x,y)=>{nodeOn(x,y).hinge=true},
+  F:(x,y,F,ang=270)=>{S.loads.push({id:uid(),kind:'F',node:nodeOn(x,y).id,F,ang})},
+  M:(x,y,M)=>{S.loads.push({id:uid(),kind:'M',node:nodeOn(x,y).id,M})},
+  q:(x1,y1,x2,y2,q1,q2,dir)=>addQ({x:x1,y:y1},{x:x2,y:y2},q1,q2,dir)
+};
+const EX=[
+ ['gerber','Gerberträger',()=>{B.m(0,0,8,0);B.s(0,0,'einsp');B.g(2,0);B.s(6,0,'los');B.q(0,0,6,0,10,10);B.F(8,0,10)}],
+ ['einfeld','Einfeldträger',()=>{B.m(0,0,6,0);B.s(0,0,'fest');B.s(6,0,'los');B.q(0,0,6,0,10,10);B.F(2,0,20)}],
+ ['krag','Kragarm mit Dreieckslast',()=>{B.m(0,0,4,0);B.s(0,0,'einsp');B.q(0,0,4,0,12,0);B.M(4,0,10)}],
+ ['trapez','Träger mit Trapezlast und Kragarm',()=>{B.m(0,0,9,0);B.s(1,0,'fest');B.s(7,0,'los');B.q(1,0,7,0,6,14);B.F(0,0,8);B.F(9,0,12)}],
+ ['rahmen3','Dreigelenkrahmen',()=>{B.m(0,0,0,4);B.m(0,4,8,4);B.m(8,0,8,4);B.s(0,0,'fest');B.s(8,0,'fest');B.g(4,4);B.q(0,4,8,4,10,10);B.F(0,4,15,0)}],
+ ['fachwerk','Fachwerk',()=>{const p='pendel';B.m(0,0,9,0,p);B.m(3,3,6,3,p);B.m(0,0,3,3,p);B.m(6,3,9,0,p);B.m(3,0,3,3,p);B.m(6,0,6,3,p);B.m(3,3,6,0,p);B.s(0,0,'fest');B.s(9,0,'los');B.F(3,0,20);B.F(6,0,20)}],
+ ['schraeg','Geneigter Träger',()=>{B.m(0,0,4,3);B.m(4,3,7,3);B.s(0,0,'fest');B.s(7,3,'los');B.q(0,0,4,3,5,5);B.F(4,3,10)}],
+ ['dlt','Durchlaufträger (unbestimmt)',()=>{B.m(0,0,10,0);B.s(0,0,'fest');B.s(5,0,'los');B.s(10,0,'los');B.q(0,0,10,0,10,10)}],
+ ['portal','Eingespannter Rahmen (unbestimmt)',()=>{B.m(0,0,0,4);B.m(0,4,6,4);B.m(6,0,6,4);B.s(0,0,'einsp');B.s(6,0,'einsp');B.q(0,4,6,4,10,10);B.F(0,4,10,0)}]
+];
+function loadEx(id){const e=EX.find(x=>x[0]===id);if(!e)return;const g=S.grid;S={...newModel(),grid:1,EI:S.EI,dehnstarr:S.dehnstarr};e[2]();V.sel=null;DR.start=null}
+
+// ---------- history & persistence ----------
+function pushUndo(){undoS.push(JSON.stringify(S));if(undoS.length>150)undoS.shift();redoS=[]}
+function act(fn){pushUndo();fn();changed()}
+function changed(){cleanup();R=solveSystem(S);save();render();renderPanel();syncBtns()}
+function undo(){if(!undoS.length)return;redoS.push(JSON.stringify(S));S=JSON.parse(undoS.pop());DR.start=null;changed()}
+function redo(){if(!redoS.length)return;undoS.push(JSON.stringify(S));S=JSON.parse(redoS.pop());DR.start=null;changed()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({S,v:{ds:V.ds,dim:V.dim,fib:V.fib,nums:V.nums,vals:V.vals}}))}catch(e){}}
+function syncBtns(){$('#bUndo').disabled=!undoS.length;$('#bRedo').disabled=!redoS.length}
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2600)}
+
+// ---------- view ----------
+const toS=(x,y)=>typeof x==='object'?toS(x.x,x.y):{x:V.ox+x*V.scale,y:V.oy-y*V.scale};
+const toW=(x,y)=>({x:(x-V.ox)/V.scale,y:(V.oy-y)/V.scale});
+function fit(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const ns=S.nodes;
+  if(!ns.length){V.scale=60;V.ox=Math.round(W*.25);V.oy=Math.round(H*.6);return}
+  const xs=ns.map(n=>n.x),ys=ns.map(n=>n.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const px=W<500?50:115,pt=H<500?100:120,pb=H<500?120:170;
+  V.scale=Math.max(12,Math.min(150,Math.min((W-2*px)/Math.max(x1-x0,2),(H-pt-pb)/Math.max(y1-y0,1))));
+  V.ox=W/2-(x0+x1)/2*V.scale;V.oy=pt+(H-pt-pb)/2+(y0+y1)/2*V.scale;
+}
+function zoomAt(x,y,f){const s=Math.max(8,Math.min(400,V.scale*f));f=s/V.scale;V.ox=x-(x-V.ox)*f;V.oy=y-(y-V.oy)*f;V.scale=s;render()}
+
+// ---------- drawing helpers ----------
+function arrow(x1,y1,x2,y2,c,hl=10,hw=4.5){
+  const dx=x2-x1,dy=y2-y1,l=hyp(dx,dy)||1,ux=dx/l,uy=dy/l,bx=x2-ux*hl,by=y2-uy*hl;
+  return `<line x1="${x1}" y1="${y1}" x2="${bx+ux}" y2="${by+uy}" class="${c}l"/><path d="M${x2} ${y2}L${bx-uy*hw} ${by+ux*hw}L${bx+uy*hw} ${by-ux*hw}Z" class="${c}h"/>`;
+}
+const T=(x,y,t,c='',a='middle')=>`<text x="${x}" y="${y}" class="t ${c}" text-anchor="${a}">${t}</text>`;
+function lab(x,y,dx,dy,t,c){ // text placed outward along direction (dx,dy)
+  const a=dx>.45?'start':dx<-.45?'end':'middle';const yy=dy>.45?y+11:dy<-.45?y-3:y+4.5;return `<text x="${x}" y="${yy}" class="t ${c}" text-anchor="${a}">${t}</text>`;
+}
+const off=(th,lx,ly)=>{const c=Math.cos(th*PI/180),s=Math.sin(th*PI/180);return[lx*c+ly*s,-lx*s+ly*c]};
+function hatch(y,w=17){let d='';for(let x=-w+4;x<=w+1;x+=5.5)d+=`M${x} ${y}l-5 6.5`;return `<path d="${d}" class="hs"/>`}
+function supBody(t){
+  return {fest:`<path d="M0 0L-11 17H11Z" class="sf"/><path d="M-17 17H17" class="sy"/>${hatch(17)}<circle r="3.3" class="sf"/>`,
+    los:`<path d="M0 0L-11 15H11Z" class="sf"/><path d="M-17 20.5H17" class="sy"/>${hatch(20.5)}<circle r="3.3" class="sf"/>`,
+    einsp:`<path d="M-18 0H18" class="sy w3"/>${hatch(1.5,18)}`,
+    pf:`<path d="M-13 0H13" class="sy w3"/><circle cx="-7" cy="4.6" r="2.8" class="sf"/><circle cx="7" cy="4.6" r="2.8" class="sf"/><path d="M-17 8H17" class="sy"/>${hatch(8)}`}[t];
+}
+function arc(cx,cy,r,ccw,c){
+  const P=f=>[cx+r*Math.cos(f*PI/180),cy-r*Math.sin(f*PI/180)];
+  const f0=-50,f1=200,[a,b]=ccw?[f0,f1]:[f1,f0],p0=P(a),p1=P(b),fe=b*PI/180;
+  const tx=ccw?-Math.sin(fe):Math.sin(fe),ty=ccw?-Math.cos(fe):Math.cos(fe);
+  const hx=p1[0]+tx*2,hy=p1[1]+ty*2,bx=hx-tx*10,by=hy-ty*10;
+  return `<path d="M${p0[0]} ${p0[1]}A${r} ${r} 0 1 ${ccw?0:1} ${p1[0]} ${p1[1]}" class="${c}l"/><path d="M${hx} ${hy}L${bx-ty*4.5} ${by+tx*4.5}L${bx+ty*4.5} ${by-tx*4.5}Z" class="${c}h"/>`;
+}
+function scrDir(ld,m){
+  if(ld.dir==='horiz')return[1,0];if(ld.dir==='perp'){const A=N(m.a),Bn=N(m.b),L=mLen(m);return[(Bn.y-A.y)/L,(Bn.x-A.x)/L]}return[0,1];
+}
+
+// ---------- render ----------
+function render(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const o=[],nm=names(),sel=V.sel,isS=(t,id)=>sel&&sel.t===t&&sel.id===id,res=V.mode!=='system'&&R.ok;
+  const gs=S.grid*V.scale,gm=gs*5;
+  o.push(`<defs><pattern id="pg1" patternUnits="userSpaceOnUse" width="${gs}" height="${gs}" x="${V.ox}" y="${V.oy}"><path d="M${gs} 0H0V${gs}" class="g1"/></pattern><pattern id="pg2" patternUnits="userSpaceOnUse" width="${gm}" height="${gm}" x="${V.ox}" y="${V.oy}"><path d="M${gm} 0H0V${gm}" class="g2"/></pattern></defs>`);
+  if(gs>=7)o.push(`<rect width="100%" height="100%" fill="url(#pg1)"/>`);
+  o.push(`<rect width="100%" height="100%" fill="url(#pg2)"/>`);
+  // node statistics
+  const st=new Map(S.nodes.map(n=>[n.id,{c:0,r:0}]));
+  for(const m of S.members){const A=N(m.a),Bn=N(m.b),p=m.type==='pendel';
+    const a=st.get(m.a),b=st.get(m.b);a.c++;b.c++;if(p||m.relA||A.hinge)a.r++;if(p||m.relB||Bn.hinge)b.r++}
+  // diagrams
+  if(res&&'NQM'.includes(V.mode))o.push(diagram(V.mode));
+  // members
+  for(const m of S.members){
+    const A=toS(N(m.a)),Bs=toS(N(m.b)),Ls=hyp(Bs.x-A.x,Bs.y-A.y)||1,ux=(Bs.x-A.x)/Ls,uy=(Bs.y-A.y)/Ls,zx=-uy,zy=ux;
+    if(isS('m',m.id))o.push(`<line x1="${A.x}" y1="${A.y}" x2="${Bs.x}" y2="${Bs.y}" class="selm"/>`);
+    o.push(`<line x1="${A.x}" y1="${A.y}" x2="${Bs.x}" y2="${Bs.y}" class="mem${m.type==='pendel'?' pen':''}"/>`);
+    if(V.fib&&m.type!=='pendel'&&Ls>30){const e=Math.min(14,Ls*.15);o.push(`<path d="M${A.x+ux*e+zx*5} ${A.y+uy*e+zy*5}L${Bs.x-ux*e+zx*5} ${Bs.y-uy*e+zy*5}" class="fib"/>`)}
+    const ends=[[m.relA||m.type==='pendel',m.a,A,1],[m.relB||m.type==='pendel',m.b,Bs,-1]];
+    for(const [rl,id,P,sg] of ends){const s=st.get(id);if(rl&&!N(id).hinge&&!(s.r===s.c&&s.c>0))o.push(`<circle cx="${P.x+ux*sg*9}" cy="${P.y+uy*sg*9}" r="4.2" class="hg"/>`)}
+    if(V.nums||res){const mx=(A.x+Bs.x)/2-zx*13,my=(A.y+Bs.y)/2-zy*13;o.push(`<text x="${mx}" y="${my+4}" class="t m" text-anchor="middle">${mIdx(m)}</text>`)}
+  }
+  // line loads
+  const qs=S.loads.filter(l=>l.kind==='q');const qmax=Math.max(1e-9,...qs.map(l=>Math.max(Math.abs(l.qa),Math.abs(l.qb))));
+  const fa=res&&V.mode!=='auflager'?' faint':'';
+  for(const l of qs){const m=Mb(l.member);if(!m)continue;
+    const A=toS(N(m.a)),Bs=toS(N(m.b)),[dx,dy]=scrDir(l,m),k=38/qmax,Pt=t=>[A.x+(Bs.x-A.x)*t,A.y+(Bs.y-A.y)*t];
+    const p1=Pt(l.ta),p2=Pt(l.tb),h1=l.qa*k,h2=l.qb*k,Ls=hyp(p2[0]-p1[0],p2[1]-p1[1]);
+    let s=`<path d="M${p1[0]} ${p1[1]}L${p1[0]-dx*h1} ${p1[1]-dy*h1}L${p2[0]-dx*h2} ${p2[1]-dy*h2}L${p2[0]} ${p2[1]}Z" class="lband"/>`;
+    const n=Math.max(2,Math.round(Ls/20));
+    for(let i=0;i<=n;i++){const t=l.ta+(l.tb-l.ta)*i/n,q=l.qa+(l.qb-l.qa)*i/n,h=q*k,p=Pt(t);if(Math.abs(h)>6)s+=arrow(p[0]-dx*h,p[1]-dy*h,p[0]-dx*Math.sign(h)*1.5,p[1]-dy*Math.sign(h)*1.5,'ld',7,3.5)}
+    const sg=v=>v>=0?1:-1;
+    if(Math.abs(l.qa-l.qb)<1e-9){const p=Pt((l.ta+l.tb)/2),h=l.qa*k+sg(l.qa)*8;s+=lab(p[0]-dx*h,p[1]-dy*h,-dx*sg(l.qa),-dy*sg(l.qa),`q = ${fmL(l.qa)} kN/m`,'r')}
+    else for(const [t,q,h] of [[l.ta,l.qa,h1],[l.tb,l.qb,h2]]){if(Math.abs(q)<1e-9)continue;const p=Pt(t),hh=h+sg(q)*8;s+=lab(p[0]-dx*hh,p[1]-dy*hh,-dx*sg(q),-dy*sg(q),`${fmL(q)} kN/m`,'r')}
+    o.push(`<g class="${isS('l',l.id)?'on':''}${fa}">${s}</g>`);
+  }
+  // supports
+  for(const n of S.nodes){if(!n.sup)continue;const p=toS(n),th=+n.sup.angle||0,[lx,ly]=off(th,-27,14);
+    o.push(`<g transform="translate(${p.x} ${p.y}) rotate(${-th})" class="${isS('n',n.id)?'on':''}">${supBody(n.sup.type)}</g>`);
+    o.push(`<text x="${p.x+lx}" y="${p.y+ly+5}" class="t nm" text-anchor="middle">${nm.get(n.id)}</text>`)}
+  // nodes & hinges
+  for(const n of S.nodes){const p=toS(n),s=st.get(n.id);
+    if(n.hinge||(s.c>0&&s.r===s.c)){o.push(`<circle cx="${p.x}" cy="${p.y}" r="5" class="hg${isS('n',n.id)?' on':''}"/>`);if(n.hinge&&!n.sup)o.push(T(p.x+10,p.y-9,nm.get(n.id),'m','start'))}
+    else if(!(n.sup&&(n.sup.type==='fest'||n.sup.type==='los')))o.push(`<circle cx="${p.x}" cy="${p.y}" r="2.6" class="nd"/>`);
+    if(isS('n',n.id))o.push(`<circle cx="${p.x}" cy="${p.y}" r="10" class="ring"/>`);
+  }
+  // point loads & moments
+  const fa2=res&&V.mode!=='auflager'?' faint':'';
+  for(const l of S.loads){if(l.kind==='q')continue;const n=N(l.node);if(!n)continue;const p=toS(n),on=isS('l',l.id)?'on':'';
+    if(l.kind==='F'){const a=l.ang*PI/180,sg=l.F<0?-1:1,dx=Math.cos(a)*sg,dy=-Math.sin(a)*sg,o0=n.hinge?7:4;
+      o.push(`<g class="${on}${fa2}">${arrow(p.x-dx*(o0+48),p.y-dy*(o0+48),p.x-dx*o0,p.y-dy*o0,'ld')}${lab(p.x-dx*(o0+54),p.y-dy*(o0+54),-dx,-dy,`F = ${fmL(Math.abs(l.F))} kN`,'r')}</g>`)}
+    else{o.push(`<g class="${on}${fa2}">${arc(p.x,p.y,18,l.M>=0,'ld')}${T(p.x+20,p.y-22,`M = ${fmL(Math.abs(l.M))} kNm`,'r','start')}</g>`)}
+  }
+  // reactions
+  if(res&&V.mode==='auflager')o.push(reactions(nm));
+  // dimensions
+  if(V.dim)o.push(dims(res?(V.mode==='auflager'?100:44+50*V.ds):50,res&&V.mode==='auflager'?100:56));
+  // previews
+  const tl=V.tool;
+  if(DR.start&&DR.cur&&(tl==='stab'||tl==='pendel')){const a=toS(DR.start),b=toS(DR.cur),L=hyp(DR.cur.x-DR.start.x,DR.cur.y-DR.start.y);
+    o.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="pv"/><circle cx="${a.x}" cy="${a.y}" r="5" class="snap"/>`);
+    if(L>0)o.push(T((a.x+b.x)/2,(a.y+b.y)/2-10,`L = ${fmL(L)} m`,'s'))}
+  if(G&&G.type==='q'){const m=G.m,A=toS(N(m.a)),Bs=toS(N(m.b)),P=t=>[A.x+(Bs.x-A.x)*t,A.y+(Bs.y-A.y)*t],[dx,dy]=[0,1],t0=G.t0,t1=G.t1;
+    if(Math.abs(t1-t0)>1e-9){const p0=P(t0),p1=P(t1),tri=tl==='tri',h0=tri?0:26,h1=26;
+      o.push(`<path d="M${p0[0]} ${p0[1]}L${p0[0]} ${p0[1]-h0}L${p1[0]} ${p1[1]-h1}L${p1[0]} ${p1[1]}Z" class="pvb"/>`);
+      const Ln=mLen(m)*Math.abs(t1-t0);o.push(T((p0[0]+p1[0])/2,Math.min(p0[1],p1[1])-34,`${fmL(Ln)} m`,'s'))}}
+  if(cursor&&!G&&tl!=='select'&&tl!=='del'){const c=toS(cursor);o.push(`<circle cx="${c.x}" cy="${c.y}" r="5" class="snap"/>`)}
+  // hover readout
+  if(hov&&res){const md=R.mem.get(hov.m.id);if(md){const A=toS(md.A),Bs=toS(md.B),Ls=hyp(Bs.x-A.x,Bs.y-A.y)||1,ux=(Bs.x-A.x)/Ls,uy=(Bs.y-A.y)/Ls,px=A.x+(Bs.x-A.x)*hov.t,py=A.y+(Bs.y-A.y)*hov.t;
+    o.push(`<line x1="${px+uy*80}" y1="${py-ux*80}" x2="${px-uy*80}" y2="${py+ux*80}" class="mk"/><circle cx="${px}" cy="${py}" r="3.5" class="mkd"/>`)}}
+  // hit layer
+  const hit=[];
+  for(const m of S.members){const A=toS(N(m.a)),Bs=toS(N(m.b));hit.push(`<line x1="${A.x}" y1="${A.y}" x2="${Bs.x}" y2="${Bs.y}" class="hit" data-k="m:${m.id}"/>`)}
+  for(const n of S.nodes)if(n.sup){const p=toS(n),[lx,ly]=off(+n.sup.angle||0,0,12);hit.push(`<circle cx="${p.x+lx}" cy="${p.y+ly}" r="16" class="hitf" data-k="s:${n.id}"/>`)}
+  for(const l of qs){const m=Mb(l.member);if(!m)continue;const A=toS(N(m.a)),Bs=toS(N(m.b)),[dx,dy]=scrDir(l,m),k=38/qmax,Pt=t=>[A.x+(Bs.x-A.x)*t,A.y+(Bs.y-A.y)*t],p1=Pt(l.ta),p2=Pt(l.tb),h1=l.qa*k+Math.sign(l.qa||1)*6,h2=l.qb*k+Math.sign(l.qb||1)*6;
+    hit.push(`<path d="M${p1[0]-dx*Math.sign(h1)*6} ${p1[1]-dy*Math.sign(h1)*6}L${p1[0]-dx*h1} ${p1[1]-dy*h1}L${p2[0]-dx*h2} ${p2[1]-dy*h2}L${p2[0]-dx*Math.sign(h2)*6} ${p2[1]-dy*Math.sign(h2)*6}Z" class="hitf" data-k="l:${l.id}"/>`)}
+  for(const n of S.nodes){const p=toS(n);hit.push(`<circle cx="${p.x}" cy="${p.y}" r="11" class="hitf" data-k="n:${n.id}"/>`)}
+  for(const l of S.loads){if(l.kind==='q')continue;const n=N(l.node);if(!n)continue;const p=toS(n);
+    if(l.kind==='F'){const a=l.ang*PI/180,sg=l.F<0?-1:1,dx=Math.cos(a)*sg,dy=-Math.sin(a)*sg;hit.push(`<line x1="${p.x-dx*14}" y1="${p.y-dy*14}" x2="${p.x-dx*56}" y2="${p.y-dy*56}" class="hit" data-k="l:${l.id}"/>`)}
+    else hit.push(`<circle cx="${p.x}" cy="${p.y}" r="18" class="hit" style="stroke-width:10" data-k="l:${l.id}"/>`)}
+  o.push(hit.join(''));
+  svg.innerHTML=o.join('');
+  svg.className.baseVal=G&&G.type==='pan'?'pan':V.tool==='select'?'sel':'';
+  status();
+}
+
+function diagram(q){
+  let mx=0;for(const md of R.mem.values())for(const s of md.samp)mx=Math.max(mx,Math.abs(s[q]));
+  if(mx<1e-6)return '';
+  const k=46*V.ds/mx,o=[],labs=[];
+  for(const md of R.mem.values()){
+    const A=toS(md.A),Bs=toS(md.B),Ls=hyp(Bs.x-A.x,Bs.y-A.y);if(Ls<1)continue;
+    const ux=(Bs.x-A.x)/Ls,uy=(Bs.y-A.y)/Ls,zx=-uy,zy=ux;
+    const P=(x,v)=>{const f=x/md.L;return[A.x+(Bs.x-A.x)*f+zx*v*k,A.y+(Bs.y-A.y)*f+zy*v*k]};
+    let mm=0;for(const s of md.samp)mm=Math.max(mm,Math.abs(s[q]));if(mm<mx*1e-5)continue;
+    o.push(`<path class="d${q}" d="M${A.x} ${A.y}L${md.samp.map(s=>P(s.x,s[q]).join(' ')).join('L')}L${Bs.x} ${Bs.y}Z"/>`);
+    const nh=Math.max(1,Math.floor(Ls/9));let hp='';
+    for(let i=1;i<nh;i++){const x=md.L*i/nh,v=md.at(x)[q];if(Math.abs(v*k)<1.5)continue;const a=P(x,0),b=P(x,v);hp+=`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`}
+    o.push(`<path class="h${q}" d="${hp}"/>`);
+    if(!V.vals)continue;
+    const v0=md.samp[0][q],vL=md.samp[md.samp.length-1][q],ex=q==='M'?md.ext.filter(e=>Math.abs(e.M-v0)>mx*1e-3&&Math.abs(e.M-vL)>mx*1e-3):[],L=[];
+    if(Math.abs(v0-vL)<mx*1e-5&&!ex.length)L.push([md.L/2,v0,0]);else{L.push([0,v0,1],[md.L,vL,-1]);for(const e of ex)L.push([e.x,e.M,0])}
+    for(const [x,v,sh] of L){if(Math.abs(v)<mx*1e-4)continue;const p=P(x,v),sg=v>=0?1:-1,inw=sh*Math.min(12,Ls*.2);
+      labs.push({x:p[0]+zx*sg*6+ux*inw,y:p[1]+zy*sg*6+uy*inw,dx:zx*sg,dy:zy*sg,t:fmt(v)})}
+  }
+  const keep=[];for(const l of labs)if(!keep.some(o=>o.t===l.t&&hyp(o.x-l.x,o.y-l.y)<30))keep.push(l);
+  for(const l of keep)o.push(lab(l.x,l.y,l.dx,l.dy,l.t,q));
+  return o.join('');
+}
+
+function reactions(nm){
+  const o=[],us=S.nodes.filter(n=>S.members.some(m=>m.a===n.id||m.b===n.id)),cx=us.reduce((a,n)=>a+n.x,0)/(us.length||1);
+  let mx=0;for(const r of R.react.values())mx=Math.max(mx,Math.abs(r.x),Math.abs(r.y),Math.abs(r.m));const tol=mx*1e-7+1e-9;
+  const one=(p,ax,ay,val,nmTxt,sx,sy,n0=36,n1=86)=>{ // ax,ay: screen unit of side; force screen dir (sx,sy)
+    const near=[p.x+ax*n0,p.y+ay*n0],far=[p.x+ax*n1,p.y+ay*n1],toward=(-ax*sx-ay*sy)>0;
+    const [a,b]=toward?[far,near]:[near,far];
+    const txt=`${nmTxt[0]}${nmTxt[1]?`<tspan class="sub" dy="3">${nmTxt[1]}</tspan><tspan dy="-3">`:'<tspan>'} = ${fmt(Math.abs(val))} kN</tspan>`;
+    const lx=ax===0?p.x+9:(near[0]+far[0])/2,ly=ax===0?(near[1]+far[1])/2:ay===0?p.y-9:far[1]+ay*8;
+    return arrow(a[0],a[1],b[0],b[1],'rx',11,5)+(ax===0?T(lx,ly+4,txt,'b','start'):ay===0?T(lx,ly,txt,'b'):lab(far[0]+ax*6,far[1]+ay*6,ax,ay,txt,'b'));
+  };
+  const nmT=(n,s)=>[n,s];
+  for(const [id,r] of R.react){const n=N(id);if(!n)continue;const p=toS(n),th=r.angle,c=Math.cos(th*PI/180),s=Math.sin(th*PI/180),name=nm.get(id);
+    if(r.type==='los'||r.type==='pf'){const nx=-s,ny=c,Rn=r.x*nx+r.y*ny;
+      if(Math.abs(Rn)>tol){const lbl=Math.abs(s)<1e-9?nmT(name,'V'):Math.abs(c)<1e-9?nmT(name,'H'):[name,''];o.push(one(p,s,c,Rn,lbl,nx*Math.sign(Rn),-ny*Math.sign(Rn)))}}
+    else{const sv=Math.abs(c)>=.5?Math.sign(c):1,sh=Math.abs(s)>.5?Math.sign(s):(n.x<=cx?-1:1);
+      if(Math.abs(r.y)>tol)o.push(one(p,0,sv,r.y,nmT(name,'V'),0,-Math.sign(r.y)));
+      if(Math.abs(r.x)>tol)o.push(one(p,sh,0,r.x,nmT(name,'H'),Math.sign(r.x),0,r.type==='einsp'?46:36,r.type==='einsp'?100:86))}
+    if((r.type==='einsp'||r.type==='pf')&&Math.abs(r.m)>tol)o.push(arc(p.x,p.y,27,r.m>0,'rx')+T(p.x-30,p.y+36,`M<tspan class="sub" dy="3">${name}</tspan><tspan dy="-3"> = ${fmt(Math.abs(r.m))} kNm</tspan>`,'b','end'));
+  }
+  return o.join('');
+}
+
+function dims(offs,offv){
+  const ns=S.nodes.filter(n=>n.sup||S.members.some(m=>m.a===n.id||m.b===n.id));if(ns.length<2)return '';
+  const xs=[...new Set(ns.map(n=>r6(n.x)))].sort((a,b)=>a-b),ys=[...new Set(ns.map(n=>r6(n.y)))].sort((a,b)=>a-b);
+  let o='';
+  if(xs.length>1){const y=Math.max(...ns.map(n=>toS(n).y))+offs,x0=toS(xs[0],0).x,x1=toS(xs.at(-1),0).x;
+    o+=`<path class="dl" d="M${x0-8} ${y}H${x1+8}${xs.map(x=>{const sx=toS(x,0).x;return`M${sx} ${y-8}V${y+6}M${sx-4} ${y+4}L${sx+4} ${y-4}`}).join('')}"/>`;
+    for(let i=0;i<xs.length-1;i++){const a=toS(xs[i],0).x,b=toS(xs[i+1],0).x,t=fmL(xs[i+1]-xs[i])+' m';if(b-a>t.length*7+4)o+=T((a+b)/2,y-6,t,'m')}}
+  if(ys.length>1){const x=Math.min(...ns.map(n=>toS(n).x))-offv,y0=toS(0,ys[0]).y,y1=toS(0,ys.at(-1)).y;
+    o+=`<path class="dl" d="M${x} ${y0+8}V${y1-8}${ys.map(v=>{const sy=toS(0,v).y;return`M${x-6} ${sy}H${x+8}M${x-4} ${sy+4}L${x+4} ${sy-4}`}).join('')}"/>`;
+    for(let i=0;i<ys.length-1;i++){const a=toS(0,ys[i]).y,b=toS(0,ys[i+1]).y,t=fmL(ys[i+1]-ys[i])+' m',cy=(a+b)/2;if(a-b>t.length*7+4)o+=`<text x="${x-7}" y="${cy}" class="t m" text-anchor="middle" transform="rotate(-90 ${x-7} ${cy})">${t}</text>`}}
+  return o;
+}
+
+// ---------- status & messages ----------
+function verdict(){
+  if(!R.info)return null;const n=R.info.n;
+  if(!R.ok)return{t:'kinematisch verschieblich',c:'k'};
+  return n===0?{t:'statisch bestimmt',c:''}:{t:`${n}-fach statisch unbestimmt`,c:'u'};
+}
+const HINT={select:'Klicken wählt aus · Knoten ziehen verschiebt sie · leere Fläche ziehen verschiebt die Ansicht',del:'Element anklicken zum Löschen',
+  stab:'Ziehen oder Punkt für Punkt klicken · Esc beendet die Kette',pendel:'Pendelstab ziehen oder Punkt für Punkt klicken',gelenk:'Knoten oder Stab anklicken',
+  fest:'Knoten, Stab oder Rasterpunkt anklicken · nochmal klicken dreht',los:'Knoten, Stab oder Rasterpunkt anklicken · nochmal klicken dreht',einsp:'Knoten anklicken · nochmal klicken dreht',pf:'Knoten anklicken · nochmal klicken dreht',
+  F:'Knoten oder Stab anklicken',M:'Knoten oder Stab anklicken',q:'Stab anklicken (ganzer Stab) oder auf Stäben ziehen (Bereich)',tri:'Stab anklicken oder ziehen: Last steigt in Zugrichtung an'};
+function status(){
+  const v=verdict();
+  const c=cursor?`x = ${fmL(cursor.x)} · y = ${fmL(cursor.y)} m`:'';
+  $('#stat').innerHTML=(v?`<button class="pill" id="pillV"><i class="dot ${v.c}"></i>${v.t}</button>`:'')+`<span>${HINT[V.tool]||''}</span><span>${c}</span>`;
+  const pv=$('#pillV');if(pv)pv.onclick=()=>{V.tab='res';renderPanel()};
+  const msg=$('#msg');
+  if(V.mode!=='system'&&!R.ok){msg.hidden=false;msg.textContent=R.msg?`Keine Ergebnisse: ${R.mech?'Das System ist kinematisch verschieblich. ':''}${R.msg}`:'Keine Ergebnisse.'}
+  else if(V.mode!=='system'&&R.ok&&'NQM'.includes(V.mode)&&![...R.mem.values()].some(md=>md.samp.some(s=>Math.abs(s[V.mode])>1e-6))){msg.hidden=false;msg.textContent=`${V.mode} ist überall null.`}
+  else msg.hidden=true;
+  for(const b of document.querySelectorAll('.views button'))b.setAttribute('aria-pressed',b.dataset.mode===V.mode);
+}
+
+// ---------- tools ----------
+const TOOLS=[
+ ['select','Bearbeiten','Auswahl','v','<path class="f" d="M8 4.5v17.5l4.6-4.4 3.1 6.6 2.8-1.3-3.1-6.5h6.4z"/>'],
+ ['del','Bearbeiten','Löschen','x','<path d="M7 7l14 14M21 7L7 21" stroke-width="2.6"/>'],
+ ['stab','Tragwerk','Biegestab','s','<path d="M4 20L24 8" stroke-width="3.2"/><circle class="f" cx="4" cy="20" r="2.3"/><circle class="f" cx="24" cy="8" r="2.3"/>'],
+ ['pendel','Tragwerk','Pendelstab','p','<path d="M7.6 18.3L20.4 9.7" stroke-width="2.2"/><circle cx="5" cy="20" r="3"/><circle cx="23" cy="8" r="3"/>'],
+ ['gelenk','Tragwerk','Gelenk','g','<path d="M2 14h8M18 14h8" stroke-width="3.2"/><circle cx="14" cy="14" r="3.8" stroke-width="2"/>'],
+ ['fest','Lager','Festlager','f','<path d="M14 6l-7 11h14z"/><path d="M3 17h22"/><path d="M7 17l-3 4.5M12 17l-3 4.5M17 17l-3 4.5M22 17l-3 4.5" stroke-width="1.3"/>'],
+ ['los','Lager','Loslager','l','<path d="M14 5l-6.5 10h13z"/><path d="M3 19h22"/><path d="M7 19l-3 4.5M12 19l-3 4.5M17 19l-3 4.5M22 19l-3 4.5" stroke-width="1.3"/>'],
+ ['einsp','Lager','Einspannung','e','<path d="M9 4v20" stroke-width="3"/><path d="M9 6l-5 4M9 11l-5 4M9 16l-5 4M9 21l-4 3.2" stroke-width="1.3"/><path d="M9 14h16" stroke-width="3"/>'],
+ ['pf','Lager','Parallelführung','h','<path d="M14 3v9" stroke-width="3"/><path d="M7 12h14" stroke-width="2.6"/><circle cx="10" cy="15.4" r="2"/><circle cx="18" cy="15.4" r="2"/><path d="M4 18.6h20"/><path d="M8 18.6l-3 4.5M13 18.6l-3 4.5M18 18.6l-3 4.5M23 18.6l-3 4.5" stroke-width="1.3"/>'],
+ ['F','Lasten','Einzellast','k','<path d="M3 23h22" stroke-width="3"/><path class="r" d="M14 3v12" stroke-width="2"/><path class="rf" d="M9.5 13.5L14 20l4.5-6.5z"/>'],
+ ['M','Lasten','Moment','m','<path d="M3 22h22" stroke-width="3"/><path class="r" d="M19.5 7.5A7 7 0 1 0 21 14" stroke-width="2"/><path class="rf" d="M16.5 4.5l6 .8-2.6 5z"/>'],
+ ['q','Lasten','Streckenlast','q','<path d="M3 24h22" stroke-width="3"/><path class="r" d="M4 5h20v6H4z"/><path class="r" d="M7 11v8M14 11v8M21 11v8"/><path class="rf" d="M5 17.5l2 3.5 2-3.5zM12 17.5l2 3.5 2-3.5zM19 17.5l2 3.5 2-3.5z"/>'],
+ ['tri','Lasten','Dreieckslast','d','<path d="M3 24h22" stroke-width="3"/><path class="r" d="M4 20L24 5v15z"/><path class="r" d="M14 13v5M21 8v10"/><path class="rf" d="M12 17.5l2 3.5 2-3.5zM19 17.5l2 3.5 2-3.5z"/>']
+];
+function buildTools(){
+  let g='',h='';
+  for(const [id,grp,n,k,ic] of TOOLS){if(grp!==g){h+=`<div class="tg">${grp}</div>`;g=grp}
+    h+=`<button class="tool" data-tool="${id}" title="${n} (Taste ${k.toUpperCase()})"><svg viewBox="0 0 28 28" aria-hidden="true">${ic}</svg>${n}<kbd>${k.toUpperCase()}</kbd></button>`}
+  $('#tools').innerHTML=h;
+  for(const b of document.querySelectorAll('.tool'))b.onclick=()=>setTool(b.dataset.tool);
+  syncTools();
+}
+function syncTools(){for(const b of document.querySelectorAll('.tool'))b.setAttribute('aria-pressed',b.dataset.tool===V.tool)}
+function setTool(t){V.tool=t;DR.start=null;G=null;syncTools();render()}
+
+function pickMem(p,tol){
+  let best=null,bd=tol;
+  for(const m of S.members){const A=toS(N(m.a)),Bs=toS(N(m.b)),dx=Bs.x-A.x,dy=Bs.y-A.y,L2=dx*dx+dy*dy;if(!L2)continue;
+    let t=((p.x-A.x)*dx+(p.y-A.y)*dy)/L2;t=Math.max(0,Math.min(1,t));const d=hyp(A.x+t*dx-p.x,A.y+t*dy-p.y);if(d<bd){bd=d;best={m,t}}}
+  if(!best)return null;
+  const m=best.m,t=snapT(m,best.t),An=N(m.a),Bn=N(m.b);
+  return{m,t,raw:best.t,x:r6(An.x+(Bn.x-An.x)*t),y:r6(An.y+(Bn.y-An.y)*t)};
+}
+function snapT(m,t){const A=N(m.a),Bn=N(m.b),n=Math.max(1,Math.round(Math.max(Math.abs(Bn.x-A.x),Math.abs(Bn.y-A.y))/S.grid));return Math.round(t*n)/n}
+function pick(p,grid=true){
+  let bn=null,bd=14;
+  for(const n of S.nodes){const s=toS(n),d=hyp(s.x-p.x,s.y-p.y);if(d<bd){bd=d;bn=n}}
+  if(bn)return{node:bn,x:bn.x,y:bn.y};
+  const h=pickMem(p,10);
+  if(h){if(h.t<1e-9)return{node:N(h.m.a),x:h.x,y:h.y};if(h.t>1-1e-9)return{node:N(h.m.b),x:h.x,y:h.y};return h}
+  if(!grid)return null;
+  const w=toW(p.x,p.y),g=S.grid;return{x:r6(Math.round(w.x/g)*g),y:r6(Math.round(w.y/g)*g)};
+}
+function clickTool(p,target){
+  const t=V.tool;
+  if(t in SUPN){const h=pick(p);act(()=>{const n=h.node||(h.m?split(h.m,h.t):mkNode(h.x,h.y));
+      if(n.sup&&n.sup.type===t)n.sup.angle=((+n.sup.angle||0)+90)%360;else n.sup={type:t,angle:autoAng(n,t)};V.sel={t:'n',id:n.id};V.tab='props'});return}
+  if(t==='gelenk'){const h=pick(p,false);if(!h)return toast('Klicke auf einen Knoten oder Stab.');act(()=>{const n=h.node||split(h.m,h.t);n.hinge=!n.hinge;V.sel={t:'n',id:n.id};V.tab='props'});return}
+  if(t==='F'||t==='M'){const h=pick(p,false);if(!h)return toast('Lasten setzt du auf Knoten oder Stäbe.');
+    act(()=>{const n=h.node||split(h.m,h.t),l=t==='F'?{id:uid(),kind:'F',node:n.id,F:10,ang:270}:{id:uid(),kind:'M',node:n.id,M:10};S.loads.push(l);V.sel={t:'l',id:l.id};V.tab='props'});return}
+  if(t==='del'){const k=target;if(!k)return;const [ty,ids]=k.split(':'),id=+ids;
+    act(()=>{if(ty==='l')S.loads=S.loads.filter(l=>l.id!==id);else if(ty==='m')delMember(id);else if(ty==='s')N(id).sup=null;
+      else if(ty==='n'){const n=N(id);if(n.hinge)n.hinge=false;else if(n.sup)n.sup=null;else delNode(id)}});return}
+}
+
+// ---------- pointer ----------
+const pt=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+const same=(a,b)=>Math.abs(a.x-b.x)<1e-9&&Math.abs(a.y-b.y)<1e-9;
+svg.addEventListener('pointerdown',e=>{
+  svg.setPointerCapture(e.pointerId);const p=pt(e);ptrs.set(e.pointerId,p);hov=null;tip.hidden=true;
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];G={type:'pinch',d:hyp(a.x-b.x,a.y-b.y)||1,c:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},scale:V.scale,ox:V.ox,oy:V.oy};render();return}
+  if(ptrs.size>2)return;
+  if(e.button===1||space){G={type:'pan',sx:p.x,sy:p.y,ox:V.ox,oy:V.oy,moved:true};return}
+  if(e.button===2){DR.start=null;render();return}
+  const tgt=e.target.closest&&e.target.closest('[data-k]')?.dataset.k;
+  const t=V.tool;
+  if(t==='select'){
+    if(tgt){const [ty,id]=tgt.split(':'),s=ty==='s'||ty==='h'?{t:'n',id:+id}:{t:ty,id:+id};V.sel=s;V.tab='props';renderPanel();
+      G=s.t==='n'?{type:'drag',id:s.id,sx:p.x,sy:p.y,moved:false}:{type:'none'};render()}
+    else G={type:'pan',sx:p.x,sy:p.y,ox:V.ox,oy:V.oy,moved:false,desel:true};
+    return;
+  }
+  if(t==='stab'||t==='pendel'){const h=pick(p),q={x:h.x,y:h.y};if(!DR.start){DR.start=q;DR.fresh=true}else DR.fresh=false;DR.cur=q;G={type:'draw'};render();return}
+  if(t==='q'||t==='tri'){const h=pickMem(p,14);if(!h){toast('Ziehe oder klicke auf einem Stab.');G={type:'none'};return}G={type:'q',m:h.m,t0:h.t,t1:h.t};render();return}
+  G={type:'click',sx:p.x,sy:p.y,tgt};
+});
+svg.addEventListener('pointermove',e=>{
+  const p=pt(e);if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,p);
+  if(G&&G.type==='pinch'){if(ptrs.size<2)return;const [a,b]=[...ptrs.values()],d=hyp(a.x-b.x,a.y-b.y),c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const s=Math.max(8,Math.min(400,G.scale*d/G.d)),k=s/G.scale;V.scale=s;V.ox=c.x-(G.c.x-G.ox)*k;V.oy=c.y-(G.c.y-G.oy)*k;render();return}
+  const h=V.tool==='select'||V.tool==='del'?null:pick(p,!['gelenk','F','M','q','tri'].includes(V.tool));
+  cursor=h?{x:h.x,y:h.y}:toW(p.x,p.y);if(!h&&cursor){cursor={x:r6(cursor.x),y:r6(cursor.y)}}
+  if(G&&G.type==='pan'){if(hyp(p.x-G.sx,p.y-G.sy)>3)G.moved=true;V.ox=G.ox+p.x-G.sx;V.oy=G.oy+p.y-G.sy;render();return}
+  if(G&&G.type==='drag'){if(!G.moved&&hyp(p.x-G.sx,p.y-G.sy)<4)return;if(!G.moved){pushUndo();G.moved=true}
+    const n=N(G.id),w=toW(p.x,p.y),g=S.grid,nx=r6(Math.round(w.x/g)*g),ny=r6(Math.round(w.y/g)*g);
+    if(nx!==n.x||ny!==n.y){n.x=nx;n.y=ny;R=solveSystem(S);render()}return}
+  if(G&&G.type==='draw'){DR.cur={x:h.x,y:h.y};render();return}
+  if(G&&G.type==='q'){const m=G.m,A=toS(N(m.a)),Bs=toS(N(m.b)),dx=Bs.x-A.x,dy=Bs.y-A.y,t=((p.x-A.x)*dx+(p.y-A.y)*dy)/(dx*dx+dy*dy);G.t1=snapT(m,t);render();return}
+  if(DR.start&&h){DR.cur={x:h.x,y:h.y}}
+  if(!G&&V.mode!=='system'&&R.ok){const hm=pickMem(p,14);hov=hm?{m:hm.m,t:hm.raw}:null;showTip(p)}else{hov=null;tip.hidden=true}
+  if(!G)render();
+});
+function showTip(p){
+  if(!hov){tip.hidden=true;return}const md=R.mem.get(hov.m.id);if(!md){tip.hidden=true;return}
+  const x=hov.t*md.L,v=md.at(x);
+  tip.innerHTML=`<b>Stab ${mIdx(hov.m)}</b> · x = ${fmt(x)} m<br>N = ${fmt(v.N)} kN<br>Q = ${fmt(v.Q)} kN<br>M = ${fmt(v.M)} kNm`;
+  tip.hidden=false;const W=stage.clientWidth,tw=tip.offsetWidth,th=tip.offsetHeight;
+  tip.style.left=Math.max(6,Math.min(W-tw-6,p.x+16))+'px';tip.style.top=Math.max(6,p.y-th-14)+'px';
+}
+function endPtr(e,cancel){
+  const p=pt(e);ptrs.delete(e.pointerId);
+  if(G&&G.type==='pinch'){if(ptrs.size<2)G=ptrs.size?{type:'none'}:null;return}
+  if(ptrs.size)return;
+  const g=G;G=null;if(!g||cancel){render();return}
+  if(g.type==='pan'){if(!g.moved&&g.desel){V.sel=null;renderPanel()}render();return}
+  if(g.type==='drag'){if(g.moved){const n=N(g.id),o=S.nodes.find(q=>q!==n&&Math.abs(q.x-n.x)<1e-6&&Math.abs(q.y-n.y)<1e-6);if(o){merge(n,o);V.sel={t:'n',id:o.id}}changed()}return}
+  if(g.type==='draw'){const h=pick(p),q={x:h.x,y:h.y},type=V.tool==='pendel'?'pendel':'beam';
+    if(DR.fresh){if(!same(q,DR.start)){act(()=>addMember(DR.start,q,type));DR.start=null}else{toast('Kette gestartet: weitere Punkte anklicken, Esc oder Startpunkt beendet.');render()}}
+    else{if(same(q,DR.start)){DR.start=null;render()}else{const s=DR.start;act(()=>addMember(s,q,type));DR.start=q;render()}}
+    return}
+  if(g.type==='q'){const m=g.m;let t0=g.t0,t1=g.t1;if(Math.abs(t1-t0)<1e-9){t0=0;t1=1}
+    const A=N(m.a),Bn=N(m.b),P=t=>({x:A.x+(Bn.x-A.x)*t,y:A.y+(Bn.y-A.y)*t}),tri=V.tool==='tri';
+    act(()=>{const ls=addQ(P(t0),P(t1),tri?0:10,10);if(ls.length){V.sel={t:'l',id:ls[ls.length-1].id};V.tab='props'}});return}
+  if(g.type==='click'){if(hyp(p.x-g.sx,p.y-g.sy)<8)clickTool(p,g.tgt);else render()}
+}
+svg.addEventListener('pointerup',e=>endPtr(e,false));
+svg.addEventListener('pointercancel',e=>endPtr(e,true));
+svg.addEventListener('pointerleave',()=>{if(!G){cursor=null;hov=null;tip.hidden=true;render()}});
+svg.addEventListener('contextmenu',e=>e.preventDefault());
+svg.addEventListener('wheel',e=>{e.preventDefault();const p=pt(e);zoomAt(p.x,p.y,Math.exp(-e.deltaY*(e.deltaMode?0.05:0.0015)))},{passive:false});
+
+// ---------- keyboard ----------
+document.addEventListener('keydown',e=>{
+  const tg=e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||!$('#dlg').hidden)return;
+  const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key===' '){space=true;e.preventDefault();return}
+  if(e.key==='Escape'){DR.start=null;G=null;V.sel=null;render();renderPanel();return}
+  if(e.key==='Delete'||e.key==='Backspace'){delSel();e.preventDefault();return}
+  if(k==='r'&&V.sel?.t==='n'){const n=N(V.sel.id);if(n?.sup)act(()=>{n.sup.angle=((+n.sup.angle||0)+90)%360});return}
+  const tl=TOOLS.find(t=>t[3]===k);if(tl)setTool(tl[0]);
+});
+document.addEventListener('keyup',e=>{if(e.key===' ')space=false});
+function delSel(){const s=V.sel;if(!s)return;act(()=>{if(s.t==='n')delNode(s.id);else if(s.t==='m')delMember(s.id);else S.loads=S.loads.filter(l=>l.id!==s.id);V.sel=null})}
+
+// ---------- panel ----------
+const inp=(id,v,unit,lbl)=>`<div class="row"><label for="${id}">${lbl}</label><input id="${id}" inputmode="decimal" autocomplete="off" value="${v}"><span>${unit}</span></div>`;
+const chk=(id,on,lbl,dis)=>`<label class="chk"><input type="checkbox" id="${id}"${on?' checked':''}${dis?' disabled':''}> ${lbl}</label>`;
+function renderPanel(){
+  const ae=document.activeElement?.id;
+  $('#tabP').setAttribute('aria-pressed',V.tab==='props');$('#tabR').setAttribute('aria-pressed',V.tab==='res');
+  pbody.innerHTML=V.tab==='res'?resultsHTML():propsHTML();
+  bindPanel();
+  if(ae&&pbody.querySelector('#'+ae))document.getElementById(ae).focus();
+}
+function loadsList(ls){
+  if(!ls.length)return '';
+  return `<h3>Lasten hier</h3><div class="list">${ls.map(l=>`<button class="sb" data-sel="l:${l.id}">${ldName(l)}: ${ldVal(l)}</button>`).join('')}</div>`;
+}
+function ldName(l){return l.kind==='F'?'Einzellast':l.kind==='M'?'Einzelmoment':Math.abs(l.qa-l.qb)<1e-9?'Streckenlast':Math.min(Math.abs(l.qa),Math.abs(l.qb))<1e-9?'Dreieckslast':'Trapezlast'}
+function ldVal(l){return l.kind==='F'?`${fmL(l.F)} kN`:l.kind==='M'?`${fmL(l.M)} kNm`:Math.abs(l.qa-l.qb)<1e-9?`${fmL(l.qa)} kN/m`:`${fmL(l.qa)} → ${fmL(l.qb)} kN/m`}
+function propsHTML(){
+  const s=V.sel,nm=names();
+  if(!s)return `<h2>Tragwerk</h2><p class="mutd">${S.members.length} Stäbe · ${S.nodes.filter(n=>n.sup).length} Lager · ${S.loads.length} Lasten. Wähle links ein Werkzeug und klicke ins Raster; mit der Auswahl kannst du alles anklicken und bearbeiten.</p>
+    <div class="row"><label for="sg">Raster</label><select id="sg">${[0.1,0.25,0.5,1,2,5].map(v=>`<option value="${v}"${v===S.grid?' selected':''}>${fmL(v)}</option>`).join('')}</select><span>m</span></div>
+    ${chk('sdh',S.dehnstarr,'Dehnstarr rechnen (EA → ∞)')}
+    ${inp('sei',fmL(S.EI),'kNm²','EI neue Stäbe')}
+    <div class="bar"><button class="sb" id="sallEI">EI auf alle Stäbe übertragen</button></div>
+    <p class="note">EI und EA zählen nur bei statisch unbestimmten Systemen; statisch bestimmte Systeme ergeben sich allein aus dem Gleichgewicht.</p>
+    <h3>Darstellung</h3>
+    ${chk('vdim',V.dim,'Bemaßung')}${chk('vfib',V.fib,'Gestrichelte Faser')}${chk('vnums',V.nums,'Stabnummern')}${chk('vvals',V.vals,'Werte an den Zustandslinien')}
+    <div class="row"><label for="vds">Größe N/Q/M</label><input type="range" id="vds" min="0.3" max="3" step="0.1" value="${V.ds}"><span>${fmL(V.ds)}×</span></div>
+    <h3>So geht's</h3>
+    <ul class="help">
+     <li><b>Stäbe:</b> ziehen, oder Punkt für Punkt klicken; Esc beendet die Kette. Wer auf einem Stab ansetzt, verbindet sich dort.</li>
+     <li><b>Lager, Gelenke, Einzellasten:</b> auf Knoten oder Stab klicken, der Stab wird dort geteilt. Ein Lager nochmal anklicken dreht es um 90°.</li>
+     <li><b>Strecken- und Dreieckslasten:</b> Klick belastet den ganzen Stab, Ziehen nur den Bereich, auch über mehrere Stäbe in einer Linie.</li>
+     <li><b>Werte ändern:</b> mit der Auswahl anklicken und hier eintragen. Knoten lassen sich ziehen.</li>
+     <li><b>Ergebnisse:</b> oben Auflager, N, Q oder M wählen; über einen Stab fahren zeigt die Werte an jeder Stelle.</li>
+     <li><b>Ansicht:</b> Mausrad zoomt, leere Fläche ziehen verschiebt (oder Leertaste/mittlere Maustaste), am Handy zwei Finger.</li>
+     <li><b>Tasten:</b> Entf löscht, R dreht ein Lager, Strg+Z macht rückgängig, Buchstaben wählen Werkzeuge.</li>
+    </ul>`;
+  if(s.t==='n'){const n=N(s.id);if(!n)return '';const nmn=nm.get(n.id);
+    const title=n.sup?`${SUPN[n.sup.type]} ${nmn}`:n.hinge?`Gelenk ${nmn}`:'Knoten';
+    let h=`<h2>${title}</h2>${inp('nx',fmL(n.x),'m','x')}${inp('ny',fmL(n.y),'m','y')}
+      <div class="row"><label for="nsup">Lager</label><select id="nsup"><option value="">keins</option>${Object.entries(SUPN).map(([k,v])=>`<option value="${k}"${n.sup?.type===k?' selected':''}>${v}</option>`).join('')}</select><span></span></div>`;
+    if(n.sup)h+=`<div class="row"><label for="nang">Drehung</label><input id="nang" inputmode="decimal" value="${fmL(n.sup.angle||0)}"><span>°</span></div><div class="bar"><button class="sb" id="nrl">−90°</button><button class="sb" id="nrr">+90°</button></div>`;
+    h+=chk('nhg',n.hinge,'Gelenk im Knoten (Momentengelenk)');
+    const r=R.ok&&R.react.get(n.id);
+    if(r)h+=`<h3>Auflagerkräfte</h3><p class="mutd">H = <b>${fmt(r.x)}</b> kN · V = <b>${fmt(r.y)}</b> kN${r.type==='einsp'||r.type==='pf'?` · M = <b>${fmt(r.m)}</b> kNm`:''}</p>`;
+    h+=loadsList(S.loads.filter(l=>l.node===n.id));
+    h+=`<div class="bar"><button class="sb" id="naF">+ Einzellast</button><button class="sb" id="naM">+ Moment</button><button class="sb danger" id="ndel">Knoten löschen</button></div>`;
+    return h}
+  if(s.t==='m'){const m=Mb(s.id);if(!m)return '';const A=N(m.a),Bn=N(m.b),L=mLen(m),al=Math.atan2(Bn.y-A.y,Bn.x-A.x)*180/PI;
+    let h=`<h2>Stab ${mIdx(m)}</h2><p class="mutd">von (${fmL(A.x)} | ${fmL(A.y)}) nach (${fmL(Bn.x)} | ${fmL(Bn.y)}) · Neigung ${fmL(Math.round(al*100)/100)}°</p>
+      ${inp('mL',fmL(L),'m','Länge')}
+      <div class="row"><label for="mty">Typ</label><select id="mty"><option value="beam"${m.type!=='pendel'?' selected':''}>Biegestab</option><option value="pendel"${m.type==='pendel'?' selected':''}>Pendelstab</option></select><span></span></div>
+      ${chk('mra',m.relA||m.type==='pendel','Gelenk am Stabanfang',m.type==='pendel')}${chk('mrb',m.relB||m.type==='pendel','Gelenk am Stabende',m.type==='pendel')}
+      ${inp('mei',fmL(m.EI||S.EI),'kNm²','EI')}${S.dehnstarr?'':inp('mea',fmL(m.EA||2e6),'kN','EA')}`;
+    const md=R.ok&&R.mem.get(m.id);
+    if(md){const a=md.at(0),b=md.at(md.L);let ex=md.samp.reduce((p,s)=>Math.abs(s.M)>Math.abs(p.M)?s:p,md.samp[0]);
+      h+=`<h3>Schnittgrößen</h3><div class="scroll"><table><thead><tr><th>Stelle</th><th>N [kN]</th><th>Q [kN]</th><th>M [kNm]</th></tr></thead><tbody>
+      <tr><td>Anfang</td><td>${fmt(a.N)}</td><td>${fmt(a.Q)}</td><td>${fmt(a.M)}</td></tr><tr><td>Ende</td><td>${fmt(b.N)}</td><td>${fmt(b.Q)}</td><td>${fmt(b.M)}</td></tr></tbody></table></div>
+      <p class="mutd">größtes |M| = <b>${fmt(ex.M)}</b> kNm bei x = ${fmt(ex.x)} m</p>`}
+    h+=loadsList(S.loads.filter(l=>l.member===m.id));
+    h+=`<div class="bar"><button class="sb" id="mflip">Richtung umkehren</button><button class="sb" id="madd">+ Streckenlast</button><button class="sb danger" id="mdel">Stab löschen</button></div>
+      <p class="note">Die gestrichelte Faser zeigt die Unterseite des Stabs: positive Momente erzeugen dort Zug. „Richtung umkehren“ legt sie auf die andere Seite.</p>`;
+    return h}
+  const l=Ld(s.id);if(!l)return '';
+  if(l.kind==='F'){const n=N(l.node);
+    return `<h2>Einzellast</h2><p class="mutd">am Knoten (${fmL(n.x)} | ${fmL(n.y)})</p>${inp('lF',fmL(l.F),'kN','F')}${inp('lA',fmL(l.ang),'°','Richtung')}
+      <div class="bar">${[[270,'↓ unten'],[90,'↑ oben'],[180,'← links'],[0,'→ rechts']].map(([a,t])=>`<button class="sb" data-ang="${a}">${t}</button>`).join('')}</div>
+      <p class="note">Richtung in Grad gegen den Uhrzeigersinn ab der x-Achse: 0° nach rechts, 270° nach unten.</p><div class="bar"><button class="sb danger" id="ldel">Last löschen</button></div>`}
+  if(l.kind==='M'){const n=N(l.node);
+    return `<h2>Einzelmoment</h2><p class="mutd">am Knoten (${fmL(n.x)} | ${fmL(n.y)})</p>${inp('lM',fmL(Math.abs(l.M)),'kNm','M')}
+      <div class="row"><label for="lMs">Drehsinn</label><select id="lMs"><option value="1"${l.M>=0?' selected':''}>gegen den Uhrzeigersinn ↺</option><option value="-1"${l.M<0?' selected':''}>im Uhrzeigersinn ↻</option></select><span></span></div>
+      <div class="bar"><button class="sb danger" id="ldel">Last löschen</button></div>`}
+  const m=Mb(l.member),L=mLen(m),a=l.ta*L,b=l.tb*L,Rr=(l.qa+l.qb)/2*(b-a),xs=Math.abs(l.qa+l.qb)>1e-9?a+(b-a)*(l.qa+2*l.qb)/(3*(l.qa+l.qb)):null;
+  return `<h2>${ldName(l)}</h2><p class="mutd">auf Stab ${mIdx(m)} (Länge ${fmL(L)} m)</p>
+    ${inp('lqa',fmL(l.qa),'kN/m','q Anfang')}${inp('lqb',fmL(l.qb),'kN/m','q Ende')}${inp('lta',fmL(a),'m','von')}${inp('ltb',fmL(b),'m','bis')}
+    <div class="row"><label for="ldir">Richtung</label><select id="ldir"><option value="vert"${l.dir==='vert'?' selected':''}>senkrecht nach unten</option><option value="horiz"${l.dir==='horiz'?' selected':''}>waagerecht nach rechts</option><option value="perp"${l.dir==='perp'?' selected':''}>quer zum Stab (zur Faser)</option></select><span></span></div>
+    <p class="mutd">Resultierende R = <b>${fmt(Rr)}</b> kN${xs!==null?`, ${fmt(xs)} m vom Stabanfang`:''}</p>
+    <div class="bar"><button class="sb" id="lswap">Umkehren</button><button class="sb" id="lfull">Ganzer Stab</button><button class="sb danger" id="ldel">Last löschen</button></div>
+    <p class="note">„von“ und „bis“ messen ab dem Stabanfang. Gleiche Werte bei q Anfang und q Ende ergeben eine Streckenlast, eine 0 eine Dreieckslast. Negative Werte drehen die Last um. Die Last wirkt je Meter Stablänge.</p>`;
+}
+function resultsHTML(){
+  if(!R.info)return `<h2>Ergebnisse</h2><p class="mutd">${R.msg||'Noch nichts zu berechnen.'}</p>`;
+  const i=R.info,v=verdict(),nm=names();
+  let h=`<div class="verd"><strong><i class="dot ${v.c}"></i>${v.t[0].toUpperCase()+v.t.slice(1)}</strong>
+    <p><code>n = a + 3·s − 3·k − r = ${i.a} + 3·${i.s} − 3·${i.k} − ${i.r} = ${i.n}</code></p>
+    <p>a Lagerreaktionen, s Stäbe, k Knoten, r Gelenkbedingungen.${i.n>0&&R.ok?' Gerechnet mit dem Weggrößenverfahren; die Ergebnisse hängen vom Verhältnis der Steifigkeiten EI ab.':''}</p></div>`;
+  for(const w of R.warn)h+=`<div class="warn">${w}</div>`;
+  if(!R.ok)return h+`<div class="warn">${R.msg}</div>`;
+  let mN=0,mQ=0,mM={v:0};for(const md of R.mem.values())for(const s of md.samp){if(Math.abs(s.N)>Math.abs(mN))mN=s.N;if(Math.abs(s.Q)>Math.abs(mQ))mQ=s.Q;if(Math.abs(s.M)>Math.abs(mM.v))mM={v:s.M,m:md,x:s.x}}
+  h+=`<div class="big"><div><small>max |M|</small><b>${fmt(mM.v,1)}</b><small>kNm</small></div><div><small>max |Q|</small><b>${fmt(mQ,1)}</b><small>kN</small></div><div><small>max |N|</small><b>${fmt(mN,1)}</b><small>kN</small></div></div>`;
+  if(mM.m&&Math.abs(mM.v)>1e-6)h+=`<p class="mutd">Größtes Moment in Stab ${mIdx(mM.m.m)} bei x = ${fmt(mM.x)} m.</p>`;
+  const rs=[...R.react.entries()].map(([id,r])=>({n:nm.get(id),r})).sort((a,b)=>a.n.localeCompare(b.n));
+  h+=`<h3>Auflagerkräfte</h3><div class="scroll"><table><thead><tr><th>Lager</th><th>H [kN]</th><th>V [kN]</th><th>M [kNm]</th></tr></thead><tbody>${rs.map(({n,r})=>{
+    const rot=r.type==='los'||r.type==='pf',s=Math.abs(Math.sin(r.angle*PI/180)),c=Math.abs(Math.cos(r.angle*PI/180));
+    const H=rot&&s<1e-9?'–':fmt(r.x),Vv=rot&&c<1e-9?'–':fmt(r.y),Mm=r.type==='einsp'||r.type==='pf'?fmt(r.m):'–';
+    return `<tr><td><b>${n}</b> ${SUPN[r.type]}</td><td>${H}</td><td>${Vv}</td><td>${Mm}</td></tr>`}).join('')}</tbody></table></div>
+    <p class="note">H positiv nach rechts, V positiv nach oben, M positiv gegen den Uhrzeigersinn.</p>`;
+  const eqOk=Math.abs(R.eq.x)+Math.abs(R.eq.y)+Math.abs(R.eq.m)<1e-4*(1+rs.reduce((a,{r})=>a+Math.abs(r.x)+Math.abs(r.y)+Math.abs(r.m),0));
+  h+=`<p class="mutd">Probe: ΣH = ${fmt(R.eq.x)} · ΣV = ${fmt(R.eq.y)} · ΣM = ${fmt(R.eq.m)} ${eqOk?'<span class="ok">✓ Gleichgewicht erfüllt</span>':''}</p>`;
+  let rows='';
+  for(const md of R.mem.values()){const pts=[0,...md.ext.map(e=>e.x),md.L];let first=true;
+    for(const x of pts){const v=md.at(x);rows+=`<tr${first?' class="sep"':''}><td>${mIdx(md.m)}</td><td>${fmt(x)}</td><td>${fmt(v.N)}</td><td>${fmt(v.Q)}</td><td>${fmt(v.M)}</td></tr>`;first=false}}
+  h+=`<h3>Schnittgrößen</h3><div class="scroll"><table><thead><tr><th>Stab</th><th>x [m]</th><th>N [kN]</th><th>Q [kN]</th><th>M [kNm]</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Je Stab: Anfang, Extremstellen des Moments, Ende. Positive Schnittgrößen werden zur gestrichelten Faser hin gezeichnet; M positiv bedeutet Zug an der gestrichelten Faser.</p>`;
+  return h;
+}
+function bindPanel(){
+  const on=(id,ev,f)=>{const e=document.getElementById(id);if(e)e.addEventListener(ev,f)};
+  const nv=(id,f,pos)=>on(id,'change',e=>{const v=num(e.target.value);if(v===null||(pos&&v<=0)){renderPanel();return}act(()=>f(v))});
+  for(const b of pbody.querySelectorAll('[data-sel]'))b.onclick=()=>{const [t,id]=b.dataset.sel.split(':');V.sel={t,id:+id};render();renderPanel()};
+  const s=V.sel;
+  if(V.tab==='res')return;
+  if(!s){on('sg','change',e=>act(()=>{S.grid=+e.target.value}));on('sdh','change',e=>act(()=>{S.dehnstarr=e.target.checked}));nv('sei',v=>{S.EI=v},1);
+    on('sallEI','click',()=>act(()=>{for(const m of S.members)m.EI=S.EI}));
+    for(const k of ['dim','fib','nums','vals'])on('v'+k,'change',e=>{V[k]=e.target.checked;save();render()});
+    on('vds','input',e=>{V.ds=+e.target.value;e.target.nextElementSibling.textContent=fmL(V.ds)+'×';save();render()});return}
+  if(s.t==='n'){const n=N(s.id);if(!n)return;
+    nv('nx',v=>{n.x=r6(v)});nv('ny',v=>{n.y=r6(v)});
+    on('nsup','change',e=>act(()=>{const v=e.target.value;n.sup=v?{type:v,angle:n.sup?.angle??autoAng(n,v)}:null}));
+    nv('nang',v=>{n.sup.angle=r6(((v%360)+360)%360)});
+    on('nrl','click',()=>act(()=>{n.sup.angle=((+n.sup.angle||0)+270)%360}));on('nrr','click',()=>act(()=>{n.sup.angle=((+n.sup.angle||0)+90)%360}));
+    on('nhg','change',e=>act(()=>{n.hinge=e.target.checked}));
+    on('naF','click',()=>act(()=>{const l={id:uid(),kind:'F',node:n.id,F:10,ang:270};S.loads.push(l);V.sel={t:'l',id:l.id}}));
+    on('naM','click',()=>act(()=>{const l={id:uid(),kind:'M',node:n.id,M:10};S.loads.push(l);V.sel={t:'l',id:l.id}}));
+    on('ndel','click',delSel);return}
+  if(s.t==='m'){const m=Mb(s.id);if(!m)return;
+    nv('mL',v=>{const A=N(m.a),Bn=N(m.b),L=mLen(m);Bn.x=r6(A.x+(Bn.x-A.x)*v/L);Bn.y=r6(A.y+(Bn.y-A.y)*v/L)},1);
+    on('mty','change',e=>act(()=>{m.type=e.target.value}));on('mra','change',e=>act(()=>{m.relA=e.target.checked}));on('mrb','change',e=>act(()=>{m.relB=e.target.checked}));
+    nv('mei',v=>{m.EI=v},1);nv('mea',v=>{m.EA=v},1);
+    on('mflip','click',()=>act(()=>flip(m)));
+    on('madd','click',()=>act(()=>{const A=N(m.a),Bn=N(m.b),l={id:uid(),kind:'q',member:m.id,ta:0,tb:1,qa:10,qb:10,dir:Math.abs(Bn.x-A.x)<1e-9?'horiz':'vert'};S.loads.push(l);V.sel={t:'l',id:l.id}}));
+    on('mdel','click',delSel);return}
+  const l=Ld(s.id);if(!l)return;
+  on('ldel','click',delSel);
+  if(l.kind==='F'){nv('lF',v=>{l.F=v});nv('lA',v=>{l.ang=r6(((v%360)+360)%360)});for(const b of pbody.querySelectorAll('[data-ang]'))b.onclick=()=>act(()=>{l.ang=+b.dataset.ang;l.F=Math.abs(l.F)})}
+  else if(l.kind==='M'){nv('lM',v=>{l.M=Math.abs(v)*(l.M<0?-1:1)});on('lMs','change',e=>act(()=>{l.M=Math.abs(l.M)*+e.target.value}))}
+  else{const L=mLen(Mb(l.member));nv('lqa',v=>{l.qa=v});nv('lqb',v=>{l.qb=v});
+    nv('lta',v=>{l.ta=r6(Math.max(0,Math.min(1,v/L)));if(l.ta>l.tb)[l.ta,l.tb]=[l.tb,l.ta]});nv('ltb',v=>{l.tb=r6(Math.max(0,Math.min(1,v/L)));if(l.ta>l.tb)[l.ta,l.tb]=[l.tb,l.ta]});
+    on('ldir','change',e=>act(()=>{l.dir=e.target.value}));on('lswap','click',()=>act(()=>{[l.qa,l.qb]=[l.qb,l.qa]}));on('lfull','click',()=>act(()=>{l.ta=0;l.tb=1}))}
+}
+
+// ---------- header & misc ----------
+$('#ex').innerHTML+=EX.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join('');
+$('#ex').onchange=e=>{const v=e.target.value;if(!v)return;act(()=>loadEx(v));e.target.value='';fit();render();toast('Beispiel geladen. Rückgängig holt dein altes System zurück.')};
+$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
+$('#bNew').onclick=()=>{act(()=>{S={...newModel(),grid:S.grid,EI:S.EI,dehnstarr:S.dehnstarr};V.sel=null});fit();render();toast('Leeres Blatt. Rückgängig holt das alte System zurück.')};
+$('#tabP').onclick=()=>{V.tab='props';renderPanel()};$('#tabR').onclick=()=>{V.tab='res';renderPanel()};
+for(const b of document.querySelectorAll('.views button'))b.onclick=()=>{const was=V.mode;V.mode=b.dataset.mode;if(was==='system'&&V.mode!=='system'){V.tab='res';renderPanel()}hov=null;tip.hidden=true;render()};
+$('#zIn').onclick=()=>zoomAt(svg.clientWidth/2,svg.clientHeight/2,1.25);$('#zOut').onclick=()=>zoomAt(svg.clientWidth/2,svg.clientHeight/2,.8);$('#zFit').onclick=()=>{fit();render()};
+$('#bIO').onclick=()=>{$('#dta').value=JSON.stringify(S);$('#dms').textContent='';$('#dlg').hidden=false;$('#dta').focus();$('#dta').select()};
+$('#dcl').onclick=()=>{$('#dlg').hidden=true};
+$('#dlg').addEventListener('keydown',e=>{if(e.key==='Escape')$('#dlg').hidden=true});
+$('#dcp').onclick=async()=>{try{await navigator.clipboard.writeText($('#dta').value);$('#dms').textContent='Kopiert.'}catch(e){$('#dta').select();$('#dms').textContent='Kopieren wurde blockiert: Text ist markiert, mit Strg+C kopieren.'}};
+$('#dld').onclick=()=>{try{const d=JSON.parse($('#dta').value);if(!Array.isArray(d.nodes)||!Array.isArray(d.members)||!Array.isArray(d.loads))throw 0;
+  act(()=>{S={...newModel(),...d};S.nid=Math.max(S.nid||1,...S.nodes.map(n=>n.id+1),...S.members.map(m=>m.id+1),...S.loads.map(l=>l.id+1));V.sel=null});$('#dlg').hidden=true;fit();render()}
+  catch(e){$('#dms').textContent='Der Text ist kein gültiges System.'}};
+
+new ResizeObserver(()=>{if(!fitted&&svg.clientWidth){fit();fitted=true}render()}).observe(stage);
+
+function start(d){
+  let sv=null;try{sv=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  const src=d&&d.S&&Array.isArray(d.S.nodes)?d:sv&&sv.S&&Array.isArray(sv.S.nodes)?sv:null;
+  if(src){S={...newModel(),...src.S};Object.assign(V,src.v||{})}else{S=newModel();EX[0][2]()}
+  cleanup();R=solveSystem(S);buildTools();renderPanel();syncBtns();if(svg.clientWidth){fit();fitted=true}render();
+}
+window.claude?.hot?.snapshot?.(()=>({S,v:{ds:V.ds,dim:V.dim,fib:V.fib,nums:V.nums,vals:V.vals}}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
